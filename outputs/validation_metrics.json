@@ -1,0 +1,58 @@
+{
+  "validation_type": "offline smoke test with randomly initialized model",
+  "classification_accuracy": null,
+  "localization_accuracy": null,
+  "input_image": "images/samoyed.jpg",
+  "input_tensor_shape": [
+    1,
+    3,
+    224,
+    224
+  ],
+  "patch_grid": [
+    14,
+    14
+  ],
+  "attention_rollout": {
+    "shape": [
+      14,
+      14
+    ],
+    "finite": true,
+    "min": 0.0,
+    "max": 1.0,
+    "std": 0.12515102326869965,
+    "is_degenerate": false,
+    "runtime_seconds": 0.0083
+  },
+  "gradient_weighted_attention_rollout": {
+    "shape": [
+      14,
+      14
+    ],
+    "finite": true,
+    "min": 0.0,
+    "max": 0.0,
+    "std": 0.0,
+    "is_degenerate": true,
+    "runtime_seconds": 0.0067,
+    "predicted_class_index": 0,
+    "target_class_index": 0,
+    "target_probability": 0.10000000149011612
+  },
+  "overlay": {
+    "path": "outputs/smoke_test_overlay.png",
+    "shape": [
+      618,
+      618,
+      3
+    ],
+    "dtype": "uint8",
+    "file_size_bytes": 466979
+  },
+  "notes": [
+    "Random weights validate code execution only, not ImageNet prediction quality or localization.",
+    "A degenerate gradient map can occur with random weights.",
+    "Run visualize.py after pretrained ImageNet weights are available for the assignment result."
+  ]
+}
