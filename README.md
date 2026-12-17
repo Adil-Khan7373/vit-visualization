@@ -5,19 +5,18 @@ A PyTorch implementation that visualizes image regions relevant to a pretrained 
 ## What it does
 
 - Loads a pretrained `torchvision` ViT-B/16 ImageNet classifier.
-- Computes **gradient-weighted attention rollout** for the predicted class.
-- Converts the `[CLS]` token's patch relevance into a 14 × 14 heatmap.
-- Resizes the heatmap and blends it with the image seen by the model.
-- Saves a PNG overlay and prints the top-5 ImageNet predictions.
+- Implements three visualization methods: gradient-weighted attention rollout, ViT Grad-CAM, and class-agnostic attention rollout.
+- Converts patch relevance into a 14 × 14 heatmaps for a 224 × 224 input.
+- Overlays the heatmaps on the input image and prints the top-5 ImageNet predictions.
 
-Attention capture and rollout are implemented directly in PyTorch. No Grad-CAM or model-interpretability library is used.
+Attention capture, gradient weighting, rollout, and Grad-CAM are implemented directly in PyTorch. No external Grad-CAM or model-interpretability library is used.
 
 ## Project files
 
 ```text
 vit-visualization-simple/
 ├── images/samoyed.jpg
-├── outputs/samoyed_overlay.png
+├── outputs/
 ├── src/ (preprocessing, rendering, and ViT explanation code)
 ├── tests/test_smoke.py
 ├── validate.py
@@ -38,15 +37,23 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Run the included image:
+Run the included image with gradient-weighted attention rollout:
 
 ```bash
 python visualize.py images/samoyed.jpg --method grad_rollout --standalone-overlay --output outputs/samoyed_overlay.png
 ```
 
+To compare all three methods:
+
+```bash
+python visualize.py images/samoyed.jpg --method all --show-raw-patches --output outputs/pretrained_method_comparison.png
+```
+
 Use another image by replacing `images/samoyed.jpg` with its path. The first run downloads official pretrained ViT-B/16 ImageNet weights through `torchvision`; internet access is required unless the weights are already cached. CUDA is used automatically when available, otherwise CPU is used.
 
 ## Method
+
+### Gradient-weighted attention rollout
 
 For each transformer encoder layer, the implementation captures the multi-head self-attention matrix `A` while keeping it connected to PyTorch autograd. It differentiates the selected class logit `yᶜ` with respect to each attention matrix, then fuses positive gradient-weighted attention across heads:
 
@@ -54,9 +61,14 @@ For each transformer encoder layer, the implementation captures the multi-head s
 
 Layer contributions are accumulated with residual connections:
 
-`R ← R + Ā(l) @ R`, initialized with the identity matrix.
+`R ← R + Ā(l) @ R`
 
-The first row of the final matrix, excluding `[CLS]`, gives patch relevance. The scores are reshaped to the patch grid, normalized, upsampled, and blended with the model input image.
+The first row of the final matrix, excluding the `[CLS]` token, gives patch relevance. The scores are reshaped to the patch grid, normalized, upsampled, and blended with the model input image.
+
+### Other methods
+
+- **ViT Grad-CAM:** uses gradients and activations from the ViT representation to produce a class-specific localization map.
+- **Attention Rollout:** combines attention across layers with residual connections without using class gradients; it is class-agnostic.
 
 ## Implementation decisions and assumptions
 
@@ -65,39 +77,42 @@ The first row of the final matrix, excluding `[CLS]`, gives patch relevance. The
 - **Preprocessing:** official ImageNet resize and center-crop transform associated with the selected weights.
 - **Patch map:** a 224 × 224 ViT-B/16 input produces a 14 × 14 patch map. Upsampling improves display size; it does not add model evidence.
 - **Supported architecture:** `torchvision`-style ViT with encoder blocks using `nn.MultiheadAttention` and one `[CLS]` token.
-- **Interpretation:** attribution is not a segmentation mask and does not prove causal importance.
+- **Interpretation:** attribution maps are visual explanations, not segmentation masks, and do not prove causal importance.
 
-## Validation and test results
+## Validation and results
 
-The automated suite was run in the build environment: **2 tests passed**. Detailed offline smoke-test measurements are stored in `outputs/validation_metrics.json`.
+### Pretrained inference — Samoyed image
 
-Run automated tests:
+The included `images/samoyed.jpg` image was evaluated using the pretrained `vit_b_16` model with `ViT_B_16_Weights.IMAGENET1K_V1`.
+
+| Result | Value |
+|---|---:|
+| Top-1 prediction | Samoyed (class 258) |
+| Top-1 probability | 0.8205 (82.05%) |
+| Second prediction | Pomeranian (2.54%) |
+| Input dimensions | 900 × 706 |
+| Center-crop dimensions | 618 × 618 |
+| ViT input / patch grid | 224 × 224 / 14 × 14 |
+
+All three visualization methods ran successfully on this pretrained input. In the generated comparison, gradient-weighted attention rollout showed a strong response around the dog's face, ViT Grad-CAM produced more scattered high-activation regions, and class-agnostic attention rollout showed broader attention over the subject. These are qualitative observations from one example, not quantitative localization measurements.
+
+Generate the comparison with:
+
+```bash
+python visualize.py images/samoyed.jpg --method all --show-raw-patches --output outputs/pretrained_method_comparison.png
+```
+
+### Automated offline checks
+
+The automated smoke-test suite previously completed with **2 tests passed**. The offline validation uses a small randomly initialized ViT so it can run without downloading ImageNet weights. It checks preprocessing, attention capture, patch-map dimensions, finite and normalized maps, and overlay generation.
+
+Run the tests and offline validation:
 
 ```bash
 python -m pytest -q
-```
-
-Run the offline validation and save a JSON report:
-
-```bash
 python validate.py
 ```
-## Validation
 
-**What was checked (random-weight ViT, offline):** preprocessing, attention capture,
-patch-grid shape (14×14), finite and normalized maps, and overlay generation.
-`pytest` passes (2 tests); metrics are in `outputs/validation_metrics.json`.
+The offline random-weight checks validate implementation mechanics only; they do not demonstrate ImageNet classification or semantic localization. In particular, gradient-weighted rollout can be degenerate on a randomly initialized model. The pretrained Samoyed run above is the semantic inference check.
 
-**What this does not show:** random weights say nothing about semantic localization,
-and grad-rollout gave a degenerate (all-zero) map on the random model, so the
-gradient path is only checked for running without errors.
-
-**Pretrained result:** `outputs/samoyed_overlay.png` was generated with the
-pretrained torchvision ViT-B/16 via `visualize.py`. The overlay is a qualitative
-check, not a localization score (no ground-truth regions are available).
-
-The smoke validation uses a small randomly initialized ViT so it can run without downloading ImageNet weights. It checks preprocessing, attention capture, patch-map dimensions, finite values, normalization, and overlay creation. It writes `outputs/validation_metrics.json` and `outputs/smoke_test_overlay.png`.
-
-**Validation limitation:** random weights test the implementation path, not ImageNet accuracy or semantic localization. A meaningful class-specific result must be generated with the pretrained weights using the main command. The supplied `outputs/samoyed_overlay.png` is retained as the project sample; regenerate it when pretrained weights are available.
-
-No accuracy or localization score is claimed because the assignment provides no ground-truth region annotations.
+No accuracy benchmark or localization score is claimed. The assignment input has no ground-truth region annotations, so the heatmaps are assessed qualitatively.
