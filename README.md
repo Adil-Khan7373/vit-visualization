@@ -82,6 +82,19 @@ Run the offline validation and save a JSON report:
 ```bash
 python validate.py
 ```
+## Validation
+
+**What was checked (random-weight ViT, offline):** preprocessing, attention capture,
+patch-grid shape (14×14), finite and normalized maps, and overlay generation.
+`pytest` passes (2 tests); metrics are in `outputs/validation_metrics.json`.
+
+**What this does not show:** random weights say nothing about semantic localization,
+and grad-rollout gave a degenerate (all-zero) map on the random model, so the
+gradient path is only checked for running without errors.
+
+**Pretrained result:** `outputs/samoyed_overlay.png` was generated with the
+pretrained torchvision ViT-B/16 via `visualize.py`. The overlay is a qualitative
+check, not a localization score (no ground-truth regions are available).
 
 The smoke validation uses a small randomly initialized ViT so it can run without downloading ImageNet weights. It checks preprocessing, attention capture, patch-map dimensions, finite values, normalization, and overlay creation. It writes `outputs/validation_metrics.json` and `outputs/smoke_test_overlay.png`.
 
